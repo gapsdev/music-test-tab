@@ -1,0 +1,13 @@
+# Python environment and caches (start.sh rebuilds .venv on first run)
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded songs, video, stems and analysis results (large, and the audio isn't ours to publish)
+data/
+
+# Local machine settings (absolute paths for this computer's preview pane)
+.claude/
+
+# macOS
+.DS_Store

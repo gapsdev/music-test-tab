@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+yt-dlp[default]
+librosa
+soundfile
+numpy
+scipy
+cython
+torch==2.8.0
+torchaudio==2.8.0
+demucs
+# madmom must be installed from git, after the packages above:
+#   uv pip install --python .venv/bin/python --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom"

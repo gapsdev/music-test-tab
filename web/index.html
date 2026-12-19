@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Finder</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<aside id="sidebar">
+  <a class="brand" href="#/">
+    <span class="logo">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 18V6l11-2v12" opacity=".0"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 18V6l11-2v12M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3Zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3Z"/></svg>
+    </span>
+    Chord Finder
+  </a>
+  <a class="new-btn" href="#/">
+    <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    New song
+  </a>
+  <div class="lib-title">Library</div>
+  <ul id="library"></ul>
+</aside>
+
+<main id="main">
+  <!-- HOME / ADD SONG -->
+  <section id="home" class="view">
+    <div class="home-inner">
+      <h1>Find the chords to any song</h1>
+      <p class="sub">Paste a YouTube link or drop a video or audio file. You get synced chords, beats, the key, and separate tracks for vocals and each instrument.</p>
+      <form id="addForm" autocomplete="off">
+        <div class="url-row">
+          <svg class="yt" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8ZM9.7 15V9l5.8 3-5.8 3Z"/></svg>
+          <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…">
+          <button type="submit" class="primary" id="goBtn">Get chords</button>
+        </div>
+        <label id="drop" class="drop">
+          <input id="fileInput" type="file" accept="audio/*,video/*" hidden>
+          <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="dropText"><b>Choose a file</b> or drag it here — MP4, MOV, MP3, WAV, M4A…</span>
+        </label>
+        <div class="opts">
+          <span class="opt-label">Separate tracks</span>
+          <div class="seg" id="stemSeg">
+            <button type="button" data-v="6" class="on">6 tracks<small>vocals · guitar · piano · bass · drums · other</small></button>
+            <button type="button" data-v="4">4 tracks<small>vocals · bass · drums · other</small></button>
+            <button type="button" data-v="none">Chords only<small>fastest</small></button>
+          </div>
+        </div>
+        <p id="formError" class="error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- PROCESSING -->
+  <section id="processing" class="view hidden">
+    <div class="proc-card">
+      <div class="proc-art" id="procArt"></div>
+      <div class="proc-body">
+        <div class="eyebrow">Analyzing</div>
+        <h2 id="procTitle"></h2>
+        <div class="bar"><div id="procBar"></div></div>
+        <div class="proc-meta"><span id="procStage"></span><span id="procPct"></span></div>
+        <p id="procError" class="error"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLAYER -->
+  <section id="player" class="view hidden">
+    <header class="song-head">
+      <div>
+        <h1 id="songTitle"></h1>
+        <div class="song-sub">
+          <span id="songArtist"></span>
+          <span class="chip" id="chipKey"></span>
+          <span class="chip" id="chipBpm"></span>
+          <span class="chip" id="chipSig"></span>
+        </div>
+      </div>
+      <div class="head-tools">
+        <div class="tool">
+          <span class="tool-label">Transpose</span>
+          <div class="stepper">
+            <button id="tDown" aria-label="Transpose down">−</button>
+            <span id="tVal">0</span>
+            <button id="tUp" aria-label="Transpose up">+</button>
+          </div>
+        </div>
+        <div class="tool">
+          <span class="tool-label">Chords</span>
+          <div class="seg small" id="extSeg">
+            <button type="button" data-v="ext" class="on">With 7ths</button>
+            <button type="button" data-v="simple">Simple</button>
+          </div>
+        </div>
+        <div class="tool">
+          <span class="tool-label">Export</span>
+          <div class="export-wrap">
+            <button type="button" class="export-btn" id="exportBtn" aria-haspopup="menu" aria-expanded="false" title="Export the chords">
+              <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Chords
+              <svg viewBox="0 0 24 24" width="13" height="13"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="export-menu hidden" id="exportMenu" role="menu" aria-label="Export chords">
+              <button type="button" role="menuitem" data-fmt="pdf"><b>PDF chord chart</b><small>Print it or save as PDF, with chord diagrams</small></button>
+              <button type="button" role="menuitem" data-fmt="txt"><b>Text</b><small>Bar-by-bar chart to paste or send</small></button>
+              <button type="button" role="menuitem" data-fmt="chordpro"><b>ChordPro</b><small>For chord-sheet apps like OnSong or SongbookPro</small></button>
+              <button type="button" role="menuitem" data-fmt="csv"><b>Timed list (CSV)</b><small>Every chord change with its time, for a spreadsheet or DAW</small></button>
+              <p class="export-note" id="exportNote"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div class="media" id="media"></div>
+      <div class="now">
+        <div class="now-main">
+          <div class="now-label">Now</div>
+          <div class="now-chord" id="nowChord">–</div>
+          <div class="now-next">
+            <span class="now-label">Next</span>
+            <div id="nextChords"></div>
+          </div>
+        </div>
+        <div class="diagram" id="diagram"></div>
+      </div>
+    </div>
+
+    <div class="lane-wrap" id="laneWrap">
+      <div class="lane" id="lane"></div>
+      <div class="playhead"></div>
+    </div>
+
+    <div class="cols">
+      <div class="card grid-card">
+        <div class="card-head">
+          <div class="seg small view-seg" id="viewSeg">
+            <button type="button" data-v="chords" class="on">Chord chart</button>
+            <button type="button" data-v="bass">Bass tab</button>
+          </div>
+          <span class="hint" id="viewHint">Click any beat to jump there</span>
+        </div>
+        <div class="tab-tools hidden" id="tabTools">
+          <label>Tuning
+            <select id="tuningSel">
+              <option value="std">Standard · E A D G</option>
+              <option value="eb">Half step down · E♭ A♭ D♭ G♭</option>
+              <option value="dropd">Drop D · D A D G</option>
+              <option value="five">5-string · B E A D G</option>
+            </select>
+          </label>
+          <label>Position
+            <select id="posSel">
+              <option value="rootA">Key root on A string</option>
+              <option value="rootLow">Key root on lowest string</option>
+              <option value="open">Open strings / lowest frets</option>
+            </select>
+          </label>
+          <span class="tab-pos" id="bassHint"></span>
+        </div>
+        <div class="grid" id="grid"></div>
+        <div class="tab-grid hidden" id="bassTab"></div>
+      </div>
+      <div class="card mixer-card" id="mixer"></div>
+    </div>
+  </section>
+</main>
+
+<footer id="transport" class="hidden">
+  <div class="tp-left">
+    <button class="icon" id="back" title="Back 5 s (←)"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="play" id="playBtn" title="Play / pause (space)">
+      <svg id="icoPlay" viewBox="0 0 24 24" width="22" height="22"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+      <svg id="icoPause" class="hidden" viewBox="0 0 24 24" width="22" height="22"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>
+    </button>
+    <button class="icon" id="fwd" title="Forward 5 s (→)"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M13 17l5-5-5-5M6 17l5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="tp-seek">
+    <span id="tCur">0:00</span>
+    <div class="seek" id="seek"><div class="seek-chords" id="seekChords"></div><div class="seek-fill" id="seekFill"></div><div class="seek-knob" id="seekKnob"></div></div>
+    <span id="tDur">0:00</span>
+  </div>
+  <div class="tp-right">
+    <div class="metro" id="metro">
+      <button class="metro-btn" id="metroBtn" title="Metronome (M)" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path d="M9.2 3h5.6l4.2 18H5L9.2 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 16.5l5.2-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.5" r="1.6" fill="currentColor"/></svg>
+        <span>Metronome</span><i class="metro-dot"></i>
+      </button>
+      <button class="metro-more" id="metroMore" title="Metronome settings" aria-label="Metronome settings">
+        <svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="metro-pop hidden" id="metroPop">
+        <div class="mp-title">Metronome <span id="metroBpm"></span></div>
+        <label class="mp-row">Click volume <input type="range" id="metroVol" min="0" max="1" step="0.01"></label>
+        <label class="mp-chk"><input type="checkbox" id="metroHalf"> Half time <small>click on beats 1 &amp; 3</small></label>
+        <label class="mp-chk"><input type="checkbox" id="metroCount"> Count-in <small>one bar of clicks before playing</small></label>
+        <p class="mp-hint">Clicks follow the song’s detected beats, so they stay with the band. Beat 1 is accented. Shortcut: M</p>
+      </div>
+    </div>
+    <label class="speed">Speed
+      <select id="speed">
+        <option value="0.5">0.5×</option><option value="0.6">0.6×</option><option value="0.7">0.7×</option>
+        <option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1" selected>1×</option>
+        <option value="1.1">1.1×</option><option value="1.25">1.25×</option>
+      </select>
+    </label>
+    <label class="vol"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z" fill="currentColor"/></svg>
+      <input type="range" id="masterVol" min="0" max="1" step="0.01" value="1">
+    </label>
+  </div>
+</footer>
+
+<script src="/static/chords.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
