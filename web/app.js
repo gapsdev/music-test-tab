@@ -28,6 +28,8 @@ const state = {
   view: localStorage.getItem("chartView") || "chords",
   noteIdx: -1,
   tabBar: -1,
+  setCtx: null,        // {sid, i, semis} while playing a song from a setlist
+  ctxKey: "",
 };
 
 // ======================================================= audio engine
@@ -192,8 +194,10 @@ const api = {
 };
 
 // ======================================================= library sidebar
+let librarySongs = [];
 async function refreshLibrary() {
   const songs = await api.list().catch(() => []);
+  librarySongs = songs;
   const cur = state.song?.id;
   $("#library").innerHTML = songs.map((s) => {
     const busy = s.status === "queued" || s.status === "processing";
@@ -213,10 +217,13 @@ $("#library").addEventListener("click", async (e) => {
   const id = e.target.dataset?.del;
   if (!id) return;
   e.preventDefault();
-  if (!confirm("Delete this song and its tracks?")) return;
+  const inSets = setlists.filter((x) => x.items.some((it) => it.song === id)).length;
+  if (!confirm(`Delete this song and its tracks?${inSets ? ` It will also be taken out of ${inSets === 1 ? "1 setlist" : `${inSets} setlists`}.` : ""}`)) return;
+  await flushSetlists();                            // so a pending setlist save can't put it back
   await api.del(id);
   if (state.song?.id === id) location.hash = "#/";
   refreshLibrary();
+  if (inSets) refreshSetlists();
 });
 
 // ======================================================= add-song form
@@ -268,38 +275,48 @@ $("#addForm").addEventListener("submit", async (e) => {
 
 // ======================================================= routing
 function show(view) {
-  ["home", "processing", "player"].forEach((v) => $("#" + v).classList.toggle("hidden", v !== view));
+  ["home", "processing", "player", "setlist"].forEach((v) => $("#" + v).classList.toggle("hidden", v !== view));
   $("#transport").classList.toggle("hidden", view !== "player");
   document.body.classList.toggle("has-transport", view === "player");
 }
 
 async function route() {
   clearTimeout(state.pollTimer);
+  const set = location.hash.match(/^#\/setlist\/(\w+)(?:\/(\d+))?/);   // #/setlist/<id>[/<song number>]
   const m = location.hash.match(/^#\/song\/(\w+)/);
-  if (!m) {
-    engine.pause();
-    state.song = null;
-    show("home");
-    refreshLibrary();
-    return;
-  }
-  await openSong(m[1]);
+  if (set && set[2] != null) return openSetSong(set[1], +set[2]);
+  if (m) return openSong(m[1]);
+  engine.pause();
+  state.song = null;
+  state.setCtx = null;
+  state.ctxKey = "";
+  if (set) return showSetlist(set[1]);
+  show("home");
+  refreshLibrary();
+  renderSetNav();
 }
 window.addEventListener("hashchange", route);
 
-async function openSong(id) {
+async function openSong(id, ctx = null) {
   let song;
   try { song = await api.get(id); } catch { location.hash = "#/"; return; }
   const switching = state.song?.id !== id;
+  const ctxKey = ctx ? `${ctx.sid}/${ctx.i}` : "";
+  const ctxChanged = ctxKey !== state.ctxKey;
   state.song = song;
+  state.setCtx = ctx;
+  state.ctxKey = ctxKey;
   if (switching) {
     engine.pause();
     state.stemsLoaded = false;
-    state.semis = 0;
   }
+  if (switching || ctxChanged) state.semis = ctx ? ctx.semis : 0;   // a setlist plays each song in its own key
   refreshLibrary();
+  renderSetNav();
+  renderSetBar();
   if (song.status === "ready") {
     if (switching || $("#player").classList.contains("hidden")) await renderPlayer();
+    else if (ctxChanged) renderChords();
     show("player");
   } else {
     renderProcessing();
@@ -424,25 +441,31 @@ async function loadStems() {
   if (resume) await engine.play();
 }
 
-function buildBars() {
-  const s = state.song;
-  bars = [];
+// Group a song's beats into bars (a new bar at every downbeat), with start and end times.
+function makeBars(s) {
+  const out = [];
   let cur = null;
   (s.beats || []).forEach((b, i) => {
-    if (!cur || b.n === 1) { cur = { beats: [] }; bars.push(cur); }
+    if (!cur || b.n === 1) { cur = { beats: [] }; out.push(cur); }
     cur.beats.push({ ...b, i });
   });
+  const beatLen = s.bpm ? 60 / s.bpm : 0.5;
+  out.forEach((bar, bi) => {
+    bar.start = bar.beats[0].t;
+    bar.end = out[bi + 1] ? out[bi + 1].beats[0].t : bar.start + bar.beats.length * beatLen;
+  });
+  return out;
+}
+
+function buildBars() {
+  const s = state.song;
+  bars = makeBars(s);
   const grid = $("#grid");
   grid.innerHTML = bars.map((bar, bi) => `<div class="bar-cell${bar.beats[0].n !== 1 ? " pickup" : ""}" data-bar="${bi}">
       <span class="bar-no">${bi + 1}</span>
       ${bar.beats.map((b) => `<div class="beat" data-i="${b.i}"><span class="bc"></span></div>`).join("")}
     </div>`).join("");
   beatEls = [...grid.querySelectorAll(".beat")];
-  const beatLen = s.bpm ? 60 / s.bpm : 0.5;
-  bars.forEach((bar, bi) => {
-    bar.start = bar.beats[0].t;
-    bar.end = bars[bi + 1] ? bars[bi + 1].beats[0].t : bar.start + bar.beats.length * beatLen;
-  });
   buildBassTab();
 }
 
@@ -886,15 +909,8 @@ function exportCSV() {
   return out.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 
-function chartHTML() {
-  const { s, per, lines, meta, title } = exportData();
-  const used = new Map();
-  lines.flat().forEach((r) => r.cells.forEach((c) => { if (c.name !== "N.C." && !used.has(c.name)) used.set(c.name, c.label); }));
-  const diagrams = [...used].map(([name, lab]) => `<figure class="dg"><figcaption>${esc(name)}</figcaption>${Chords.diagram(lab, state.semis)}</figure>`).join("");
-  const bar = (r) => `<div class="bar" style="grid-template-columns:repeat(${per},minmax(0,1fr))">${"<span></span>".repeat(r.lead)}${
-    r.cells.map((c) => (c.show ? `<span class="c${c.name.length > 4 ? " long" : ""}">${esc(c.name)}</span>` : `<span class="dot">·</span>`)).join("")}</div>`;
-  const rows = lines.map((ln) => `<div class="row"><span class="no">${ln[0].no}</span>${ln.map(bar).join("")}${"<i></i>".repeat(4 - ln.length)}</div>`).join("");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(exportName("pdf").replace(/\.pdf$/, ""))}</title><style>
+// Styles shared by every printed page: a song's chord chart and a setlist's lineup.
+const PRINT_CSS = `
   @page { margin: 14mm; }
   :root { --accent: #222; }
   * { box-sizing: border-box; }
@@ -916,12 +932,32 @@ function chartHTML() {
   .c.long { font-size: 12.5px; }
   .dot { color: #b5b5b5; font-size: 15px; }
   footer { margin-top: 18px; color: #888; font-size: 10px; }
-</style></head><body>
+  .song-page { break-before: page; }
+`;
+
+function printableDoc(title, body, css = "") {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}${css}</style></head><body>${body}</body></html>`;
+}
+
+// One song's chart, for whatever song state holds (the open song, or one a setlist is printing).
+function chartBody(withFooter = true) {
+  const { s, per, lines, meta, title } = exportData();
+  const used = new Map();
+  lines.flat().forEach((r) => r.cells.forEach((c) => { if (c.name !== "N.C." && !used.has(c.name)) used.set(c.name, c.label); }));
+  const diagrams = [...used].map(([name, lab]) => `<figure class="dg"><figcaption>${esc(name)}</figcaption>${Chords.diagram(lab, state.semis)}</figure>`).join("");
+  const bar = (r) => `<div class="bar" style="grid-template-columns:repeat(${per},minmax(0,1fr))">${"<span></span>".repeat(r.lead)}${
+    r.cells.map((c) => (c.show ? `<span class="c${c.name.length > 4 ? " long" : ""}">${esc(c.name)}</span>` : `<span class="dot">·</span>`)).join("")}</div>`;
+  const rows = lines.map((ln) => `<div class="row"><span class="no">${ln[0].no}</span>${ln.map(bar).join("")}${"<i></i>".repeat(4 - ln.length)}</div>`).join("");
+  return `
   <header><h1>${esc(title)}</h1>${s.artist ? `<div class="artist">${esc(s.artist)}</div>` : ""}<div class="meta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}</div></header>
   ${diagrams ? `<section class="diagrams">${diagrams}</section>` : ""}
   <main>${rows}</main>
-  <footer>· = keep playing the same chord. Chords were detected automatically by Chord Finder, so check them by ear.</footer>
-</body></html>`;
+  ${withFooter ? "<footer>· = keep playing the same chord. Chords were detected automatically by Chord Finder, so check them by ear.</footer>" : ""}
+`;
+}
+
+function chartHTML() {
+  return printableDoc(exportName("pdf").replace(/\.pdf$/, ""), chartBody());
 }
 
 function exportName(ext) {
@@ -940,23 +976,27 @@ function saveFile(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 20000);
 }
 
-// The chart is printed from a hidden frame; the print dialog offers "Save as PDF".
-function printChart() {
+// Pages are printed from a hidden frame; the print dialog offers "Save as PDF".
+function printDoc(html, title) {
   $("#printFrame")?.remove();
-  const f = Object.assign(document.createElement("iframe"), { id: "printFrame", title: "Chord chart" });
+  const f = Object.assign(document.createElement("iframe"), { id: "printFrame", title: "Print preview" });
   f.setAttribute("aria-hidden", "true");
   f.style.cssText = "position:fixed;left:-10000px;top:0;width:820px;height:1100px;border:0";
   f.onload = () => {
     const was = document.title;
-    document.title = exportName("pdf").replace(/\.pdf$/, "");      // the PDF's default file name
+    document.title = title;                                         // the PDF's default file name
     const restore = () => { document.title = was; };
     f.contentWindow.addEventListener("afterprint", restore, { once: true });
     f.contentWindow.focus();
     f.contentWindow.print();
     setTimeout(restore, 1500);
   };
-  f.srcdoc = chartHTML();
+  f.srcdoc = html;
   document.body.appendChild(f);
+}
+
+function printChart() {
+  printDoc(chartHTML(), exportName("pdf").replace(/\.pdf$/, ""));
 }
 
 function exportChords(fmt) {
@@ -1309,8 +1349,8 @@ $("#fwd").addEventListener("click", () => jump(nowTime() + 5));
 $("#speed").addEventListener("change", (e) => { engine.setRate(+e.target.value); ui.syncMetro(); });
 $("#masterVol").addEventListener("input", (e) => { engine.masterVol = +e.target.value; engine.applyGains(); });
 
-$("#tUp").addEventListener("click", () => { state.semis = Math.min(11, state.semis + 1); renderChords(); });
-$("#tDown").addEventListener("click", () => { state.semis = Math.max(-11, state.semis - 1); renderChords(); });
+$("#tUp").addEventListener("click", () => { state.semis = Math.min(11, state.semis + 1); renderChords(); onSemisChange(); });
+$("#tDown").addEventListener("click", () => { state.semis = Math.max(-11, state.semis - 1); renderChords(); onSemisChange(); });
 $("#extSeg").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   state.ext = b.dataset.v === "ext";
@@ -1359,5 +1399,3 @@ setInterval(async () => {
   const items = [...document.querySelectorAll("#library .lib-sub")].map((x) => x.textContent);
   if (items.some((t) => t.startsWith("Analyzing"))) refreshLibrary();
 }, 3000);
-
-route();

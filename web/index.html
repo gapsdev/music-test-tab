@@ -18,6 +18,13 @@
     <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
     New song
   </a>
+  <div class="side-head">
+    <span class="lib-title">Setlists</span>
+    <button type="button" class="side-add" id="newSetBtn" title="New setlist" aria-label="New setlist">
+      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <ul id="setNav" class="side-list"></ul>
   <div class="lib-title">Library</div>
   <ul id="library"></ul>
 </aside>
@@ -68,6 +75,7 @@
 
   <!-- PLAYER -->
   <section id="player" class="view hidden">
+    <nav id="setBar" class="set-bar hidden" aria-label="Setlist"></nav>
     <header class="song-head">
       <div>
         <h1 id="songTitle"></h1>
@@ -109,6 +117,17 @@
               <button type="button" role="menuitem" data-fmt="csv"><b>Timed list (CSV)</b><small>Every chord change with its time, for a spreadsheet or DAW</small></button>
               <p class="export-note" id="exportNote"></p>
             </div>
+          </div>
+        </div>
+        <div class="tool">
+          <span class="tool-label">Setlist</span>
+          <div class="menu-wrap" id="addSetWrap">
+            <button type="button" class="export-btn" id="addSetBtn" aria-haspopup="menu" aria-expanded="false" title="Add this song to a setlist">
+              <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              Add
+              <svg viewBox="0 0 24 24" width="13" height="13"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="export-menu hidden" id="addSetMenu" role="menu" aria-label="Add to setlist"></div>
           </div>
         </div>
       </div>
@@ -167,6 +186,59 @@
       <div class="card mixer-card" id="mixer"></div>
     </div>
   </section>
+
+  <!-- SETLIST -->
+  <section id="setlist" class="view hidden">
+    <header class="set-head">
+      <div class="set-title">
+        <div class="eyebrow">Setlist</div>
+        <input id="setName" class="set-name" maxlength="120" aria-label="Setlist name" autocomplete="off" spellcheck="false">
+        <div class="set-meta">
+          <input type="date" id="setDate" class="set-date" aria-label="Date">
+          <span id="setSummary"></span>
+          <span id="setSaved" class="set-saved" role="status"></span>
+        </div>
+      </div>
+      <div class="set-actions">
+        <button type="button" class="primary set-play" id="setPlay">
+          <svg viewBox="0 0 24 24" width="15" height="15"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg> Play
+        </button>
+        <button type="button" class="export-btn" id="setAddBtn">
+          <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg> Add songs
+        </button>
+        <div class="menu-wrap" id="setPrintWrap">
+          <button type="button" class="export-btn" id="setPrintBtn" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="15" height="15"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+            Print
+            <svg viewBox="0 0 24 24" width="13" height="13"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="export-menu hidden" id="setPrintMenu" role="menu" aria-label="Print setlist">
+            <button type="button" role="menuitem" data-print="lineup"><b>Lineup</b><small>One page with the order, categories and keys</small></button>
+            <button type="button" role="menuitem" data-print="charts"><b>Lineup + chord charts</b><small>Then every song’s chord chart in its setlist key</small></button>
+            <p class="export-note">Opens the print dialog, where you can also save as PDF. Charts follow your Simple / With 7ths setting.</p>
+          </div>
+        </div>
+        <button type="button" class="set-delete" id="setDelete" title="Delete setlist" aria-label="Delete setlist">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+    <ol id="setItems" class="set-items"></ol>
+    <button type="button" class="set-add-more" id="setAddMore">+ Add songs</button>
+  </section>
+
+  <dialog id="picker" class="picker" aria-labelledby="pickTitle">
+    <div class="pick-head">
+      <h2 id="pickTitle">Add songs</h2>
+      <button type="button" class="pick-x" id="pickClose" aria-label="Close">×</button>
+    </div>
+    <div class="pick-tools">
+      <input id="pickSearch" type="search" placeholder="Search your library" aria-label="Search your library" autocomplete="off">
+      <label class="pick-sec">Category <select id="pickSection"></select></label>
+    </div>
+    <ul id="pickList" class="pick-list"></ul>
+    <div class="pick-foot"><span id="pickCount"></span><button type="button" class="primary" id="pickDone">Done</button></div>
+  </dialog>
 </main>
 
 <footer id="transport" class="hidden">
@@ -213,7 +285,10 @@
   </div>
 </footer>
 
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
 <script src="/static/chords.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/setlists.js"></script>
 </body>
 </html>

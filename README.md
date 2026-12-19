@@ -8,6 +8,7 @@ A local, Moises-style practice app: paste a YouTube link or drop a video/audio f
 - **Bass tab**: the bass line transcribed from the separated bass track into tablature that follows playback, with a choice of tuning (standard, half step down, drop D, 5-string) and hand position (key root on the A string, on the lowest string, or open strings)
 - **Metronome** that clicks on the song's own detected beats, so it stays with the band when the tempo drifts: accented beat 1, click volume, half time (beats 1 & 3), and an optional one-bar count-in before playback
 - **Export chords** (button above the player) as a printable PDF chord chart with chord diagrams, plain text, ChordPro for chord-sheet apps (OnSong, SongbookPro), or a timed CSV list. Exports follow the current transpose and Simple / With 7ths setting
+- **Setlists** for a service or gig: songs in lineup order (drag to reorder), each with a category (Opening, Praise, Worship, Offering, Special, Closing, or your own) and the key you'll play it in. Play through the set with Prev / Next (transposing a song there changes its key in the setlist), or print the lineup on its own or followed by every song's chord chart in its setlist key
 - **Speed control** (0.5×–1.25×) without changing pitch
 - A **library** of everything you've analyzed
 
@@ -34,6 +35,6 @@ Keyboard: `Space` play/pause, `←` / `→` jump 5 s, `M` metronome on/off.
 | Metronome | Web Audio clicks scheduled against the playing track's clock, corrected for the browser's audio start-up delay |
 | Export | Built in the browser from the same beat grid as the on-screen chart; each beat gets the chord that covers most of it. The PDF opens the print dialog (choose "Save as PDF") |
 
-A 4-minute song takes about 1 minute for chords and 2–3 more for stems. You can start playing along as soon as the chords are ready. Everything is stored under `data/`.
+A 4-minute song takes about 1 minute for chords and 2–3 more for stems. You can start playing along as soon as the chords are ready. Everything is stored under `data/` (setlists in `data/setlists.json`).
 
 Use it for your own practice with music you have the right to use.

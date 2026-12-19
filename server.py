@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -13,12 +14,13 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 import analysis
 
 ROOT = Path(__file__).parent
-DATA = ROOT / "data"
-DATA.mkdir(exist_ok=True)
+DATA = Path(os.environ.get("CHORD_FINDER_DATA") or ROOT / "data")   # override to run a test copy
+DATA.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Chord Finder")
 
@@ -212,6 +214,87 @@ def get_song(song_id: str):
 def delete_song(song_id: str):
     load(song_id)
     analysis.remove(DATA / song_id)
+    with set_lock:                                   # take it out of any setlists too
+        sets = read_setlists()
+        if any(it["song"] == song_id for x in sets for it in x["items"]):
+            for x in sets:
+                x["items"] = [it for it in x["items"] if it["song"] != song_id]
+            write_setlists(sets)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- setlists
+# All setlists live in data/setlists.json:
+# [{id, name, date, items: [{song, semis, section}], created, updated}]
+
+SETLISTS = DATA / "setlists.json"
+set_lock = threading.Lock()
+
+
+class SetItem(BaseModel):
+    song: str = Field(pattern=r"^\w{1,32}$")
+    semis: int = Field(0, ge=-11, le=11)          # the key it's played in for this lineup
+    section: str = Field("", max_length=40)       # its category in the lineup, e.g. Praise, Worship
+
+
+class SetlistIn(BaseModel):
+    name: str = Field("New setlist", max_length=120)
+    date: str = Field("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    items: list[SetItem] = Field(default_factory=list, max_length=300)
+
+
+def read_setlists() -> list[dict]:
+    try:
+        return json.loads(SETLISTS.read_text())
+    except FileNotFoundError:
+        return []
+
+
+def write_setlists(sets: list[dict]):
+    tmp = SETLISTS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sets))
+    tmp.replace(SETLISTS)
+
+
+def setlist_fields(body: SetlistIn) -> dict:
+    return {"name": body.name.strip() or "Untitled setlist", "date": body.date,
+            "items": [{"song": it.song, "semis": it.semis, "section": it.section.strip()} for it in body.items]}
+
+
+@app.get("/api/setlists")
+def list_setlists():
+    return read_setlists()
+
+
+@app.post("/api/setlists")
+def create_setlist(body: SetlistIn):
+    now = time.time()
+    new = {"id": uuid.uuid4().hex[:12], **setlist_fields(body), "created": now, "updated": now}
+    with set_lock:
+        write_setlists(read_setlists() + [new])
+    return new
+
+
+@app.put("/api/setlists/{set_id}")
+def update_setlist(set_id: str, body: SetlistIn):
+    with set_lock:
+        sets = read_setlists()
+        found = next((x for x in sets if x["id"] == set_id), None)
+        if found is None:
+            raise HTTPException(404, "Setlist not found")
+        found.update(setlist_fields(body), updated=time.time())
+        write_setlists(sets)
+    return found
+
+
+@app.delete("/api/setlists/{set_id}")
+def delete_setlist(set_id: str):
+    with set_lock:
+        sets = read_setlists()
+        keep = [x for x in sets if x["id"] != set_id]
+        if len(keep) == len(sets):
+            raise HTTPException(404, "Setlist not found")
+        write_setlists(keep)
     return {"ok": True}
 
 
